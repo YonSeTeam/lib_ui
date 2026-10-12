@@ -114,6 +114,10 @@ private:
 	QImage _frame;
 	QBrush _sparkles;
 
+	// Only a ripple that grows from a point gets the soft edge and the
+	// specks: a held one (addFading) is a flat layer over the whole mask.
+	bool _material = false;
+
 };
 
 RippleAnimation::Ripple::Ripple(
@@ -145,6 +149,7 @@ RippleAnimation::Ripple::Ripple(
 		_radiusTo = int(base::SafeRound(
 			sqrt(_radiusTo) * kMaterialRadiusFactor));
 		_sparkles = MaterialSparklesBrush();
+		_material = true;
 	} else {
 		_radiusTo = int(base::SafeRound(sqrt(_radiusTo)));
 	}
@@ -162,9 +167,6 @@ RippleAnimation::Ripple::Ripple(const style::RippleAnimation &st, const QPixmap 
 , _frame(mask.size(), QImage::Format_ARGB32_Premultiplied) {
 	_frame.setDevicePixelRatio(mask.devicePixelRatio());
 	_radiusTo = _radiusFrom;
-	if (style::IsMaterial()) {
-		_sparkles = MaterialSparklesBrush();
-	}
 	_hide.start(_update, 0., 1., _st.hideDuration);
 }
 
@@ -193,7 +195,7 @@ void RippleAnimation::Ripple::paint(
 		{
 			QPainter p(&_frame);
 			p.setPen(Qt::NoPen);
-			if (style::IsMaterial()) {
+			if (_material) {
 				paintMaterial(
 					p,
 					radius,
