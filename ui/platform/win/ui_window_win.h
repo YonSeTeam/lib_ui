@@ -49,6 +49,7 @@ public:
 private:
 	void init();
 	void updateMargins();
+	void refreshNativeFrame();
 	void updateCloaking();
 	void enableCloakingForHidden();
 	void updateWindowFrameColors();
