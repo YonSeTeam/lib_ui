@@ -6,6 +6,7 @@
 //
 #pragma once
 
+#include "ui/style/style_core_design.h"
 #include "ui/style/style_core_scale.h"
 #include "ui/style/style_core_types.h"
 #include "ui/style/style_core_direction.h"
