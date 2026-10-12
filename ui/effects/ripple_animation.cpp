@@ -6,13 +6,70 @@
 //
 #include "ui/effects/ripple_animation.h"
 
+#include "base/random.h"
 #include "ui/effects/animations.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "ui/image/image_prepare.h"
 #include "styles/style_widgets.h"
 
+#include <QtGui/QPainterPath>
+
 namespace Ui {
+namespace {
+
+// The Material ripple grows past the farthest corner,
+// so that most of its soft edge ends up outside the button.
+constexpr auto kMaterialRadiusFactor = 1. / 0.55;
+constexpr auto kMaterialEdge = 56.;
+constexpr auto kMaterialSparklesInset = 16.;
+constexpr auto kMaterialSparklesFade = 8.;
+constexpr auto kMaterialSparklesSize = 128;
+constexpr auto kMaterialSparklesThreshold = 230;
+
+// White specks drawn SourceAtop over the ripple, so that a speck
+// mixes the ripple color with white by its alpha, keeping the alpha.
+[[nodiscard]] QImage GenerateMaterialSparkles() {
+	constexpr auto kSize = kMaterialSparklesSize;
+	auto random = std::vector<uchar>(kSize * kSize);
+	base::RandomFill(random.data(), random.size());
+	auto result = QImage(kSize, kSize, QImage::Format_ARGB32_Premultiplied);
+	result.fill(Qt::transparent);
+	const auto perLine = result.bytesPerLine() / 4;
+	const auto ints = reinterpret_cast<uint32*>(result.bits());
+	for (auto y = 0; y != kSize; ++y) {
+		for (auto x = 0; x != kSize; ++x) {
+			const auto value = int(random[y * kSize + x]);
+			if (value > kMaterialSparklesThreshold) {
+				const auto alpha = (value - kMaterialSparklesThreshold)
+					* 24
+					/ 25;
+				ints[y * perLine + x] = qRgba(alpha, alpha, alpha, alpha);
+			}
+		}
+	}
+	return result;
+}
+
+[[nodiscard]] const QImage &MaterialSparkles() {
+	static const auto result = GenerateMaterialSparkles();
+	return result;
+}
+
+[[nodiscard]] QBrush MaterialSparklesBrush() {
+	const auto ratio = style::DevicePixelRatio();
+	const auto speck = std::max(2, style::ConvertScale(1) * ratio);
+	const auto scale = float64(speck) / ratio;
+	auto transform = QTransform::fromScale(scale, scale);
+	transform.translate(
+		base::RandomIndex(kMaterialSparklesSize),
+		base::RandomIndex(kMaterialSparklesSize));
+	auto result = QBrush(MaterialSparkles());
+	result.setTransform(transform);
+	return result;
+}
+
+} // namespace
 
 class RippleAnimation::Ripple {
 public:
@@ -41,6 +98,8 @@ public:
 	}
 
 private:
+	void paintMaterial(QPainter &p, int radius, const QColor &color);
+
 	const style::RippleAnimation &_st;
 	Fn<void()> _update;
 
@@ -53,6 +112,7 @@ private:
 	Ui::Animations::Simple _hide;
 	QPixmap _cache;
 	QImage _frame;
+	QBrush _sparkles;
 
 };
 
@@ -81,7 +141,13 @@ RippleAnimation::Ripple::Ripple(
 			_radiusTo,
 			style::point::dotProduct(_origin - point, _origin - point));
 	}
-	_radiusTo = int(base::SafeRound(sqrt(_radiusTo)));
+	if (style::IsMaterial()) {
+		_radiusTo = int(base::SafeRound(
+			sqrt(_radiusTo) * kMaterialRadiusFactor));
+		_sparkles = MaterialSparklesBrush();
+	} else {
+		_radiusTo = int(base::SafeRound(sqrt(_radiusTo)));
+	}
 
 	_show.start(_update, 0., 1., _st.showDuration, anim::easeOutQuint);
 }
@@ -96,6 +162,9 @@ RippleAnimation::Ripple::Ripple(const style::RippleAnimation &st, const QPixmap 
 , _frame(mask.size(), QImage::Format_ARGB32_Premultiplied) {
 	_frame.setDevicePixelRatio(mask.devicePixelRatio());
 	_radiusTo = _radiusFrom;
+	if (style::IsMaterial()) {
+		_sparkles = MaterialSparklesBrush();
+	}
 	_hide.start(_update, 0., 1., _st.hideDuration);
 }
 
@@ -124,12 +193,17 @@ void RippleAnimation::Ripple::paint(
 		{
 			QPainter p(&_frame);
 			p.setPen(Qt::NoPen);
-			if (colorOverride) {
-				p.setBrush(*colorOverride);
+			if (style::IsMaterial()) {
+				paintMaterial(
+					p,
+					radius,
+					colorOverride ? *colorOverride : _st.color->c);
 			} else {
-				p.setBrush(_st.color);
-			}
-			{
+				if (colorOverride) {
+					p.setBrush(*colorOverride);
+				} else {
+					p.setBrush(_st.color);
+				}
 				PainterHighQualityEnabler hq(p);
 				p.drawEllipse(_origin, radius, radius);
 			}
@@ -148,6 +222,47 @@ void RippleAnimation::Ripple::paint(
 		p.drawPixmap(0, 0, _cache);
 	}
 	if (opacity != 1.) p.setOpacity(saved);
+}
+
+void RippleAnimation::Ripple::paintMaterial(
+		QPainter &p,
+		int radius,
+		const QColor &color) {
+	const auto outer = float64(std::max(radius, 1));
+	const auto edge = style::ConvertScale(kMaterialEdge);
+	auto transparent = color;
+	transparent.setAlpha(0);
+	auto gradient = QRadialGradient(QPointF(_origin), outer);
+	gradient.setColorAt(0., color);
+	gradient.setColorAt(std::max(0., 1. - edge / outer), color);
+	gradient.setColorAt(1., transparent);
+	p.setBrush(gradient);
+	{
+		PainterHighQualityEnabler hq(p);
+		p.drawEllipse(_origin, radius, radius);
+	}
+
+	const auto full = std::max(
+		0.,
+		outer - edge - style::ConvertScale(kMaterialSparklesInset));
+	const auto fade = std::max(
+		0.,
+		full - style::ConvertScale(kMaterialSparklesFade));
+	const auto ring = [&](float64 from, float64 till) {
+		auto path = QPainterPath();
+		path.addEllipse(QPointF(_origin), till, till);
+		if (from > 0.) {
+			path.addEllipse(QPointF(_origin), from, from);
+		}
+		p.fillPath(path, _sparkles);
+	};
+	p.setCompositionMode(QPainter::CompositionMode_SourceAtop);
+	ring(full, outer);
+	if (fade < full) {
+		p.setOpacity(0.5);
+		ring(fade, full);
+		p.setOpacity(1.);
+	}
 }
 
 void RippleAnimation::Ripple::stop() {
