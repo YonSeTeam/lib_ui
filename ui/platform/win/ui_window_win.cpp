@@ -376,6 +376,7 @@ void WindowHelper::init() {
 			updateShadow();
 			updateCornersRounding();
 			updateMargins();
+			refreshNativeFrame();
 			if (window()->isHidden()) {
 				enableCloakingForHidden();
 			}
@@ -925,6 +926,71 @@ void WindowHelper::updateMargins() {
 			"WindowsCustomMargins",
 			QVariant::fromValue<QMargins>(margins));
 	}
+}
+
+void WindowHelper::refreshNativeFrame() {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+	// The native event filter is registered only after CreateWindowEx, so
+	// the WM_NCCALCSIZE sent while creating went to the default handler and
+	// the system frame stays until something recounts it. With Qt 5 the
+	// "WindowsCustomMargins" property did that from updateMargins(), Qt 6
+	// has no such property. Recount the frame and keep the client area.
+	if (!_handle || _title->isHidden()) {
+		return;
+	}
+	const auto clientOnScreen = [&](RECT &rect) {
+		if (!GetClientRect(_handle, &rect)) {
+			return false;
+		}
+		auto topLeft = POINT{ rect.left, rect.top };
+		auto bottomRight = POINT{ rect.right, rect.bottom };
+		if (!ClientToScreen(_handle, &topLeft)
+			|| !ClientToScreen(_handle, &bottomRight)) {
+			return false;
+		}
+		rect = RECT{ topLeft.x, topLeft.y, bottomRight.x, bottomRight.y };
+		return true;
+	};
+	auto before = RECT();
+	if (!clientOnScreen(before)) {
+		return;
+	}
+	SetWindowPos(
+		_handle,
+		nullptr,
+		0,
+		0,
+		0,
+		0,
+		(SWP_FRAMECHANGED
+			| SWP_NOMOVE
+			| SWP_NOSIZE
+			| SWP_NOZORDER
+			| SWP_NOOWNERZORDER
+			| SWP_NOACTIVATE));
+	if (IsZoomed(_handle) || IsIconic(_handle)) {
+		return;
+	}
+	auto frame = RECT();
+	auto after = RECT();
+	if (!GetWindowRect(_handle, &frame)
+		|| !clientOnScreen(after)
+		|| EqualRect(&before, &after)) {
+		return;
+	}
+	const auto left = after.left - frame.left;
+	const auto top = after.top - frame.top;
+	const auto right = frame.right - after.right;
+	const auto bottom = frame.bottom - after.bottom;
+	SetWindowPos(
+		_handle,
+		nullptr,
+		before.left - left,
+		before.top - top,
+		(before.right - before.left) + left + right,
+		(before.bottom - before.top) + top + bottom,
+		SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+#endif // Qt >= 6.0.0
 }
 
 void WindowHelper::fixMaximizedWindow() {
