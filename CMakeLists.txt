@@ -20,8 +20,14 @@ set(style_files
     ui/widgets/widgets.style
 )
 
+set(material_style_files
+    ui/basic.material.style
+    ui/layers/layers.material.style
+    ui/widgets/widgets.material.style
+)
+
 generate_palette(lib_ui ui/colors.palette)
-generate_styles(lib_ui ${src_loc} "${style_files}" ui/colors.palette)
+generate_styles(lib_ui ${src_loc} "${style_files}" "ui/colors.palette;${material_style_files}")
 generate_emoji(lib_ui emoji.txt emoji_suggestions/emoji_autocomplete.json)
 
 set_target_properties(lib_ui PROPERTIES AUTOMOC ON)
@@ -30,6 +36,7 @@ target_precompile_headers(lib_ui PRIVATE $<$<COMPILE_LANGUAGE:CXX,OBJCXX>:${src_
 nice_target_sources(lib_ui ${src_loc}
 PRIVATE
     ${style_files}
+    ${material_style_files}
     ui/colors.palette
     emoji_suggestions/emoji_autocomplete.json
 
