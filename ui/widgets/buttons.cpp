@@ -411,7 +411,9 @@ void RoundButton::setCornerRadii(
 }
 
 void RoundButton::resizeToText(const TextWithEntities &text) {
-	if (_transform == RoundButtonTextTransform::ToUpper) {
+	// The Material design keeps button labels in sentence case.
+	if (_transform == RoundButtonTextTransform::ToUpper
+		&& !style::IsMaterial()) {
 		_text.setMarkedText(
 			_st.style,
 			{ text.text.toUpper(), text.entities },
