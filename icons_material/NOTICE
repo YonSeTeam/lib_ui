@@ -1,0 +1,14 @@
+The icons in this directory are the Material design variants of the
+icons with the same names in ../icons. The style generator embeds both
+and uses these only when the Material design is selected (see
+ui/style/style_core_design.h).
+
+The drawings come from materialgram
+(https://github.com/kukuruzka165/materialgram, GPLv3), taken from the
+lib_ui copy that freshGram carries. Neither project states where the
+drawings originate. Their shapes resemble Google Material Symbols,
+which are distributed under the Apache License, Version 2.0; its text
+is in LICENSE.Apache-2.0 next to this file.
+
+The title_shadow_* files are fully transparent on purpose: in the
+Material design the window title buttons are drawn without a shadow.

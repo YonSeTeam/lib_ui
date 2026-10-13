@@ -8,6 +8,7 @@
 
 #include "ui/effects/animations.h"
 #include "ui/image/image_prepare.h"
+#include "ui/style/style_core_design.h"
 #include "ui/painter.h"
 #include "ui/integration.h"
 #include "base/random.h"
@@ -69,6 +70,29 @@ constexpr auto kAutoPauseTimeout = crl::time(1000);
 		.framesCount = kDefaultFramesCount,
 		.frameDuration = kDefaultFrameDuration,
 	};
+}
+
+// Material spoilers have fewer, slower particles that fade longer.
+// Their masks are cached under other names, the cache validator
+// does not tell them apart from the classic ones.
+[[nodiscard]] SpoilerMessDescriptor MaterialDescriptorText() {
+	auto result = DefaultDescriptorText();
+	result.particleFadeInDuration = crl::time(350);
+	result.particleFadeOutDuration = crl::time(350);
+	result.particleSpeedMin = style::ConvertScaleExact(2.5);
+	result.particleSpeedMax = style::ConvertScaleExact(7.5);
+	result.particlesCount = 7000;
+	return result;
+}
+
+[[nodiscard]] SpoilerMessDescriptor MaterialDescriptorImage() {
+	auto result = DefaultDescriptorImage();
+	result.particleFadeInDuration = crl::time(500);
+	result.particleFadeOutDuration = crl::time(500);
+	result.particleSpeedMin = style::ConvertScaleExact(7.5);
+	result.particleSpeedMax = style::ConvertScaleExact(25.);
+	result.particlesCount = 500;
+	return result;
 }
 
 } // namespace
@@ -344,10 +368,11 @@ void PrepareDefaultSpoiler(
 }
 
 void PrepareTextSpoilerMask() {
+	const auto material = style::IsMaterial();
 	PrepareDefaultSpoiler(
 		DefaultTextMask,
-		"text",
-		DefaultDescriptorText,
+		material ? "text_material" : "text",
+		material ? MaterialDescriptorText : DefaultDescriptorText,
 		[](std::unique_ptr<SpoilerMessCached> cached) { return cached; });
 }
 
@@ -914,10 +939,11 @@ void PreloadImageSpoiler() {
 			cached->frameDuration(),
 			cached->canvasSize());
 	};
+	const auto material = style::IsMaterial();
 	PrepareDefaultSpoiler(
 		DefaultImageCached,
-		"image",
-		DefaultDescriptorImage,
+		material ? "image_material" : "image",
+		material ? MaterialDescriptorImage : DefaultDescriptorImage,
 		postprocess);
 }
 

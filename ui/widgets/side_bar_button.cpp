@@ -18,6 +18,8 @@ namespace {
 
 constexpr auto kMaxLabelLines = 3;
 constexpr auto kPremiumLockedOpacity = 0.6;
+constexpr auto kMaterialPillPadding = 8;
+constexpr auto kMaterialPillInset = 4;
 
 } // namespace
 
@@ -166,7 +168,9 @@ void SideBarButton::paintEvent(QPaintEvent *e) {
 	auto p = Painter(this);
 	const auto clip = e->rect();
 
-	const auto &bg = _active ? _st.textBgActive : _st.textBg;
+	// The Material design marks the active button by a pill behind its icon.
+	const auto pill = _active && _showIcon && style::IsMaterial();
+	const auto &bg = (_active && !pill) ? _st.textBgActive : _st.textBg;
 	p.fillRect(clip, bg);
 
 	RippleButton::paintRipple(p, 0, 0);
@@ -179,6 +183,20 @@ void SideBarButton::paintEvent(QPaintEvent *e) {
 		const auto &icon = computeIcon();
 		const auto x = iconLeft();
 		const auto y = iconTop();
+		if (pill) {
+			const auto padding = style::ConvertScale(kMaterialPillPadding);
+			const auto inset = style::ConvertScale(kMaterialPillInset);
+			const auto rect = QRect(
+				x - padding,
+				y + inset,
+				icon.width() + 2 * padding,
+				icon.height() - 2 * inset);
+			const auto radius = rect.height() / 2.;
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(_st.textBgActive);
+			p.drawRoundedRect(rect, radius, radius);
+		}
 		if (_iconCacheBadgeWidth || (_lock.locked && !_showText)) {
 			validateIconCache();
 			p.drawImage(x, y, _active ? _iconCacheActive : _iconCache);

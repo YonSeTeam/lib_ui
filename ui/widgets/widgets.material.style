@@ -1,0 +1,33 @@
+// This file is part of Desktop App Toolkit,
+// a set of libraries for developing nice desktop applications.
+//
+// For license and copyright information please follow this link:
+// https://github.com/desktop-app/legal/blob/master/LEGAL
+//
+// Material design values for widgets.style, ported from materialgram.
+//
+
+using "ui/basic.style";
+
+defaultActiveButton.radius: 16px;
+
+defaultScrollArea.round: 0px;
+defaultScrollArea.width: 9px;
+
+defaultCheckboxIcon: icon {{ "default_checkbox_check", overviewCheckFgActive, point(4px, 6px) }};
+
+defaultToggle.duration: 150;
+defaultToggle.shift: -2px;
+defaultToggle.diameter: 14px;
+
+defaultPanelAnimation.startHeight: 0.45;
+
+defaultMenu.itemPadding: margins(17px, 8px, 17px, 8px);
+
+defaultPopupMenu.radius: 6px;
+defaultPopupMenu.showDuration: 250;
+
+defaultMultiSelect.scroll.round: 0px;
+defaultMultiSelect.scroll.width: 9px;
+
+defaultInnerDropdown.showDuration: 250;

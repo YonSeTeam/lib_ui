@@ -61,6 +61,7 @@ void StopShortAnimation() {
 } // namespace internal
 
 void StartManager(int scale) {
+	internal::LockDesign();
 	internal::RegisterFontFamily("Open Sans");
 	internal::StartModules(scale);
 }

@@ -17,6 +17,12 @@
 #include <QtCore/QtMath>
 
 namespace Ui {
+namespace {
+
+// The Material switch thumb is smaller when off and grows when toggled.
+constexpr auto kMaterialToggleThumbShrink = 2.;
+
+} // namespace
 
 AbstractCheckView::AbstractCheckView(int duration, bool checked, Fn<void()> updateCallback)
 : _duration(duration)
@@ -37,7 +43,8 @@ void AbstractCheckView::setChecked(bool checked, anim::type animated) {
 			[=] { if (_updateCallback) _updateCallback(); },
 			_checked ? 0. : 1.,
 			_checked ? 1. : 0.,
-			_duration);
+			_duration,
+			style::IsMaterial() ? anim::easeOutCubic : anim::linear);
 	}
 	checkedChangedHook(animated);
 	if (changed) {
@@ -105,14 +112,31 @@ void ToggleView::paint(QPainter &p, int left, int top, int outerWidth) {
 	pen.setWidth(_st->border);
 	p.setPen(pen);
 	p.setBrush(anim::brush(_st->untoggledBg, _st->toggledBg, toggled));
-	p.drawEllipse(fgRect);
+	if (style::IsMaterial()) {
+		const auto inset = style::ConvertScale(kMaterialToggleThumbShrink)
+			* (1. - toggled)
+			/ 2.;
+		p.drawEllipse(QRectF(fgRect).adjusted(inset, inset, -inset, -inset));
+	} else {
+		p.drawEllipse(fgRect);
+	}
 
 	if (_locked || _st->xsize > 0) {
 		p.setPen(Qt::NoPen);
 		p.setBrush(fgBrush);
 		if (_locked) {
 			const auto color = anim::color(_st->untoggledFg, _st->toggledFg, toggled);
-			_st->lockIcon.paint(p, toggleLeft, top, outerWidth, color);
+			if (style::IsMaterial()) {
+				// Lock icons are sized for the classic thumb.
+				_st->lockIcon.paint(
+					p,
+					toggleLeft + (_st->diameter - _st->lockIcon.width()) / 2,
+					top + (_st->diameter - _st->lockIcon.height()) / 2,
+					outerWidth,
+					color);
+			} else {
+				_st->lockIcon.paint(p, toggleLeft, top, outerWidth, color);
+			}
 		} else {
 			paintXV(p, toggleLeft, top, outerWidth, toggled, fgBrush);
 		}
