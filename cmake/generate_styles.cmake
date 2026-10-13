@@ -16,6 +16,21 @@ function(generate_styles target_name src_loc style_files dependent_style_files)
     endforeach()
     list(APPEND full_dependencies_list ${full_generation_sources})
 
+    # codegen_style finds Material overrides and icon variants by name,
+    # so new files must trigger regeneration without being listed anywhere.
+    file(GLOB_RECURSE material_dependencies CONFIGURE_DEPENDS
+        ${src_loc}/*.material.style
+        ${src_loc}/icons_material/*.png
+        ${src_loc}/icons_material/*.svg
+        ${submodules_loc}/lib_ui/*.material.style
+        ${submodules_loc}/lib_ui/icons_material/*.png
+        ${submodules_loc}/lib_ui/icons_material/*.svg
+        ${submodules_loc}/Resources/icons_material/*.png
+        ${submodules_loc}/Resources/icons_material/*.svg
+    )
+    list(APPEND full_dependencies_list ${material_dependencies})
+    list(REMOVE_DUPLICATES full_dependencies_list)
+
     add_custom_command(
     OUTPUT
         ${gen_timestamp}
