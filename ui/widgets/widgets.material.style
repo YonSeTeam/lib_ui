@@ -16,9 +16,20 @@ defaultScrollArea.width: 9px;
 
 defaultCheckboxIcon: icon {{ "default_checkbox_check", overviewCheckFgActive, point(4px, 6px) }};
 
-defaultToggle.duration: 150;
-defaultToggle.shift: -2px;
-defaultToggle.diameter: 14px;
+defaultToggle.toggledBg: windowBg;
+defaultToggle.toggledFg: windowActiveTextFg;
+defaultToggle.untoggledBg: windowBg;
+defaultToggle.untoggledFg: windowSubTextFg;
+defaultToggle.duration: 200;
+defaultToggle.border: 2px;
+defaultToggle.shift: 0px;
+defaultToggle.diameter: 22px;
+defaultToggle.width: 20px;
+
+defaultMenuToggle.untoggledFg: windowSubTextFg;
+defaultMenuToggleOver.untoggledFg: windowSubTextFg;
+defaultSettingsToggle.untoggledFg: windowSubTextFg;
+defaultSettingsToggleOver.untoggledFg: windowSubTextFg;
 
 defaultPanelAnimation.startHeight: 0.45;
 

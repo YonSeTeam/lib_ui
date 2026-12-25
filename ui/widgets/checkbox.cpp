@@ -11,6 +11,7 @@
 #include "ui/basic_click_handlers.h"
 #include "ui/ui_utility.h"
 #include "ui/painter.h"
+#include "ui/style/style_core_design.h"
 #include "styles/palette.h"
 
 #include <QtGui/QtEvents>
@@ -19,8 +20,7 @@
 namespace Ui {
 namespace {
 
-// The Material switch thumb is smaller when off and grows when toggled.
-constexpr auto kMaterialToggleThumbShrink = 2.;
+constexpr auto kMaterialMarkThreshold = 0.05;
 
 } // namespace
 
@@ -83,6 +83,9 @@ ToggleView::ToggleView(
 }
 
 QSize ToggleView::getSize() const {
+	if (style::IsMaterial()) {
+		return st::materialToggleSize;
+	}
 	return QSize(2 * _st->border + _st->diameter + _st->width, 2 * _st->border + _st->diameter);
 }
 
@@ -91,6 +94,10 @@ void ToggleView::setStyle(const style::Toggle &st) {
 }
 
 void ToggleView::paint(QPainter &p, int left, int top, int outerWidth) {
+	if (style::IsMaterial()) {
+		paintMaterial(p, left, top, outerWidth);
+		return;
+	}
 	left += _st->border;
 	top += _st->border;
 
@@ -112,35 +119,140 @@ void ToggleView::paint(QPainter &p, int left, int top, int outerWidth) {
 	pen.setWidth(_st->border);
 	p.setPen(pen);
 	p.setBrush(anim::brush(_st->untoggledBg, _st->toggledBg, toggled));
-	if (style::IsMaterial()) {
-		const auto inset = style::ConvertScale(kMaterialToggleThumbShrink)
-			* (1. - toggled)
-			/ 2.;
-		p.drawEllipse(QRectF(fgRect).adjusted(inset, inset, -inset, -inset));
-	} else {
-		p.drawEllipse(fgRect);
-	}
+	p.drawEllipse(fgRect);
 
 	if (_locked || _st->xsize > 0) {
 		p.setPen(Qt::NoPen);
 		p.setBrush(fgBrush);
 		if (_locked) {
 			const auto color = anim::color(_st->untoggledFg, _st->toggledFg, toggled);
-			if (style::IsMaterial()) {
-				// Lock icons are sized for the classic thumb.
-				_st->lockIcon.paint(
-					p,
-					toggleLeft + (_st->diameter - _st->lockIcon.width()) / 2,
-					top + (_st->diameter - _st->lockIcon.height()) / 2,
-					outerWidth,
-					color);
-			} else {
-				_st->lockIcon.paint(p, toggleLeft, top, outerWidth, color);
-			}
+			_st->lockIcon.paint(p, toggleLeft, top, outerWidth, color);
 		} else {
 			paintXV(p, toggleLeft, top, outerWidth, toggled, fgBrush);
 		}
 	}
+}
+
+void ToggleView::paintMaterial(
+		QPainter &p,
+		int left,
+		int top,
+		int outerWidth) {
+	auto hq = PainterHighQualityEnabler(p);
+	const auto toggled = currentAnimationValue();
+	const auto size = getSize();
+	const auto rect = style::rtlrect(
+		QRectF(left, top, size.width(), size.height()),
+		outerWidth);
+	const auto was = p.opacity();
+
+	if (toggled > 0.) {
+		const auto radius = rect.height() / 2.;
+		p.setOpacity(was * toggled);
+		p.setPen(Qt::NoPen);
+		p.setBrush(_st->toggledFg);
+		p.drawRoundedRect(rect, radius, radius);
+	}
+	if (toggled < 1.) {
+		const auto stroke = float64(st::materialToggleOutline);
+		const auto half = stroke / 2.;
+		const auto outline = rect.marginsRemoved({ half, half, half, half });
+		const auto radius = outline.height() / 2.;
+		p.setOpacity(was * (1. - toggled));
+		p.setPen(QPen(_st->untoggledFg->c, stroke));
+		p.setBrush(Qt::NoBrush);
+		p.drawRoundedRect(outline, radius, radius);
+	}
+	p.setOpacity(was);
+
+	const auto thumb = std::min(
+		float64(st::materialToggleThumbDiameter),
+		rect.height() - 2.);
+	const auto margin = (rect.height() - thumb) / 2.;
+	const auto travel = style::RightToLeft() ? (1. - toggled) : toggled;
+	const auto thumbRect = QRectF(
+		rect.x() + margin + (rect.width() - 2. * margin - thumb) * travel,
+		rect.y() + margin,
+		thumb,
+		thumb);
+	p.setPen(Qt::NoPen);
+	p.setBrush(anim::color(_st->untoggledFg, _st->toggledBg, toggled));
+	p.drawEllipse(thumbRect);
+
+	const auto center = thumbRect.center();
+	const auto symbolSize = float64(st::materialToggleSymbolSize);
+	const auto scale = symbolSize / 10.;
+	if (_locked) {
+		const auto color = anim::color(
+			_st->untoggledBg,
+			_st->toggledFg,
+			toggled);
+		const auto shackleWidth = 4.2 * scale;
+		const auto shackleRadius = shackleWidth / 2.;
+		auto shackle = QPainterPath();
+		shackle.moveTo(center.x() - shackleRadius, center.y() - 0.2 * scale);
+		shackle.lineTo(center.x() - shackleRadius, center.y() - 2. * scale);
+		shackle.arcTo(
+			QRectF(
+				center.x() - shackleRadius,
+				center.y() - 2. * scale - shackleRadius,
+				shackleWidth,
+				shackleWidth),
+			180.,
+			-180.);
+		shackle.lineTo(center.x() + shackleRadius, center.y() - 0.2 * scale);
+		p.setPen(QPen(
+			color,
+			1.4 * scale,
+			Qt::SolidLine,
+			Qt::RoundCap,
+			Qt::RoundJoin));
+		p.setBrush(Qt::NoBrush);
+		p.drawPath(shackle);
+
+		p.setPen(Qt::NoPen);
+		p.setBrush(color);
+		p.drawRoundedRect(
+			QRectF(
+				center.x() - 3.4 * scale,
+				center.y() - 0.3 * scale,
+				6.8 * scale,
+				4.8 * scale),
+			1.1 * scale,
+			1.1 * scale);
+		return;
+	}
+
+	const auto markPen = [&](const QColor &color) {
+		return QPen(
+			color,
+			2. * scale,
+			Qt::SolidLine,
+			Qt::RoundCap,
+			Qt::RoundJoin);
+	};
+	p.setBrush(Qt::NoBrush);
+	if (toggled < 1. - kMaterialMarkThreshold) {
+		const auto radius = 3. * scale;
+		p.setOpacity(was * (1. - toggled));
+		p.setPen(markPen(_st->untoggledBg->c));
+		p.drawLine(
+			center + QPointF(-radius, -radius),
+			center + QPointF(radius, radius));
+		p.drawLine(
+			center + QPointF(radius, -radius),
+			center + QPointF(-radius, radius));
+	}
+	if (toggled > kMaterialMarkThreshold) {
+		auto check = QPainterPath();
+		check.moveTo(center + QPointF(-3.4, 0.) * scale);
+		check.lineTo(center + QPointF(-1., 2.5) * scale);
+		check.lineTo(center + QPointF(3.6, -2.5) * scale);
+		p.setOpacity(was * toggled);
+		p.setPen(markPen(_st->toggledFg->c));
+		p.drawPath(check);
+	}
+	p.setOpacity(was);
 }
 
 void ToggleView::paintXV(QPainter &p, int left, int top, int outerWidth, float64 toggled, const QBrush &brush) {

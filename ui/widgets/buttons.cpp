@@ -7,6 +7,7 @@
 #include "ui/widgets/buttons.h"
 
 #include "ui/effects/ripple_animation.h"
+#include "ui/style/style_core_design.h"
 #include "ui/effects/cross_animation.h"
 #include "ui/effects/numbers_animation.h"
 #include "ui/image/image_prepare.h"
@@ -129,6 +130,10 @@ void RippleButton::clearState() {
 }
 
 void RippleButton::finishAnimating() {
+	resetRipple();
+}
+
+void RippleButton::resetRipple() {
 	if (_ripple) {
 		_ripple.reset();
 		update();
@@ -923,7 +928,8 @@ SettingsButton *SettingsButton::toggleOn(
 		accessibilityStateChanged({ .checked = true });
 	}, lifetime());
 	_toggle->finishAnimating();
-	if (_allowTextLines != 1) {
+	if (_allowTextLines != 1
+		|| (style::IsMaterial() && height() < _toggle->getSize().height())) {
 		resizeToWidth(widthNoMargins());
 	}
 	return this;
@@ -1043,7 +1049,15 @@ int SettingsButton::textAvailableWidth(int outerw) const {
 void SettingsButton::paintToggle(QPainter &p, int outerw) const {
 	if (_toggle) {
 		auto rect = toggleRect();
+		const auto disabled = isDisabled() && style::IsMaterial();
+		const auto was = disabled ? p.opacity() : 1.;
+		if (disabled) {
+			p.setOpacity(was * 0.5);
+		}
 		_toggle->paint(p, rect.left(), rect.top(), outerw);
+		if (disabled) {
+			p.setOpacity(was);
+		}
 	}
 }
 
@@ -1061,7 +1075,12 @@ QRect SettingsButton::maybeToggleRect() const {
 }
 
 int SettingsButton::resizeGetHeight(int newWidth) {
-	const auto single = _padding.top() + _st.height + _padding.bottom();
+	const auto toggleHeight = (_toggle && style::IsMaterial())
+		? _toggle->getSize().height()
+		: 0;
+	const auto single = std::max(
+		_padding.top() + _st.height + _padding.bottom(),
+		toggleHeight);
 	const auto available = textAvailableWidth(newWidth);
 	if (_allowTextLines == 1 || available <= 0 || _text.isEmpty()) {
 		return single;
@@ -1102,6 +1121,106 @@ void SettingsButton::setText(TextWithEntities &&text) {
 		resizeToWidth(widthNoMargins());
 	}
 	update();
+}
+
+CardSettingsButton::CardSettingsButton(
+	QWidget *parent,
+	rpl::producer<QString> &&text,
+	const style::SettingsButton &st,
+	CardStyle cardStyle)
+: SettingsButton(parent, std::move(text), st)
+, _cardStyle(cardStyle) {
+}
+
+CardSettingsButton::CardSettingsButton(
+	QWidget *parent,
+	rpl::producer<TextWithEntities> &&text,
+	const style::SettingsButton &st,
+	const Text::MarkedContext &context,
+	CardStyle cardStyle)
+: SettingsButton(parent, std::move(text), st, context)
+, _cardStyle(cardStyle) {
+}
+
+CardSettingsButton::CardSettingsButton(
+	QWidget *parent,
+	std::nullptr_t,
+	const style::SettingsButton &st,
+	CardStyle cardStyle)
+: SettingsButton(parent, nullptr, st)
+, _cardStyle(cardStyle) {
+}
+
+void CardSettingsButton::setCardStyle(CardStyle cardStyle) {
+	_cardStyle = cardStyle;
+	if (_cardSegment != CardSegment::None) {
+		resetRipple();
+		update();
+	}
+}
+
+void CardSettingsButton::setCardSegment(CardSegment segment) {
+	if (_cardSegment != segment) {
+		_cardSegment = segment;
+		resetRipple();
+		update();
+	}
+}
+
+QRect CardSettingsButton::cardRect() const {
+	return CardSegmentRect(rect(), _cardSegment, _cardStyle);
+}
+
+QPainterPath CardSettingsButton::cardPath() const {
+	return CardSegmentPath(
+		QRectF(cardRect()),
+		_cardSegment,
+		_cardStyle.outerRadius,
+		_cardStyle.innerRadius);
+}
+
+void CardSettingsButton::paintEvent(QPaintEvent *e) {
+	if (_cardSegment == CardSegment::None) {
+		SettingsButton::paintEvent(e);
+		return;
+	}
+	auto p = QPainter(this);
+	const auto paintOver = (isOver() || isDown()) && !isDisabled();
+	PaintCardSegment(p, rect(), _cardSegment, _cardStyle, paintOver);
+	paintRipple(p, 0, 0);
+
+	const auto outerw = width();
+	paintText(p, paintOver, outerw);
+	paintToggle(p, outerw);
+}
+
+void CardSettingsButton::resizeEvent(QResizeEvent *e) {
+	SettingsButton::resizeEvent(e);
+	if (_cardSegment != CardSegment::None) {
+		resetRipple();
+	}
+}
+
+QImage CardSettingsButton::prepareRippleMask() const {
+	if (_cardSegment == CardSegment::None) {
+		return SettingsButton::prepareRippleMask();
+	}
+	return CardSegmentRippleMask(
+		size(),
+		cardRect(),
+		_cardSegment,
+		_cardStyle.outerRadius,
+		_cardStyle.innerRadius);
+}
+
+QPoint CardSettingsButton::prepareRippleStartPosition() const {
+	if (_cardSegment == CardSegment::None) {
+		return SettingsButton::prepareRippleStartPosition();
+	}
+	const auto position = mapFromGlobal(QCursor::pos());
+	return cardRect().contains(position)
+		? position
+		: DisabledRippleStartPosition();
 }
 
 not_null<RippleButton*> CreateSimpleRectButton(

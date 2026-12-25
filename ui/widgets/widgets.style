@@ -1721,3 +1721,11 @@ dropdownMenuWithIcons: DropdownMenu(defaultDropdownMenu) {
 universalRippleAnimation: RippleAnimation(defaultRippleAnimation) {
 	color: shadowFg;
 }
+
+materialToggleSize: size(46px, 26px);
+materialToggleOutline: 2px;
+materialToggleThumbDiameter: 18px;
+materialToggleSymbolSize: 10px;
+materialToggleSymbolStroke: 2px;
+
+materialCardGroupGap: 12px;

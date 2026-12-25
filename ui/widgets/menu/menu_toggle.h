@@ -31,6 +31,7 @@ public:
 protected:
 	void checkStateChanged() override;
 	void paintEvent(QPaintEvent *e) override;
+	int additionalRightWidth() const override;
 
 private:
 	const style::margins &_padding;

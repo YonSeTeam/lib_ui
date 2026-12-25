@@ -6,6 +6,7 @@
 //
 #include "ui/widgets/menu/menu_toggle.h"
 
+#include "ui/style/style_core_design.h"
 #include "ui/widgets/checkbox.h"
 
 namespace Ui::Menu {
@@ -50,13 +51,25 @@ void Toggle::checkStateChanged() {
 			isChecked(),
 			[=] { update(); });
 	}
+	updateTextWidth();
 	update();
+}
+
+int Toggle::additionalRightWidth() const {
+	if (!_toggle || !style::IsMaterial()) {
+		return 0;
+	}
+	return std::max(0, st().itemRightSkip + _toggle->getSize().width() - _toggleShift);
 }
 
 void Toggle::paintEvent(QPaintEvent *e) {
 	Action::paintEvent(e);
 	if (_toggle) {
 		auto p = QPainter(this);
+		const auto disabled = !isEnabled() && style::IsMaterial();
+		if (disabled) {
+			p.setOpacity(0.5);
+		}
 		const auto toggleSize = _toggle->getSize();
 		_toggle->paint(
 			p,

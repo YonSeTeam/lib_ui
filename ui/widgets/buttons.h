@@ -10,6 +10,7 @@
 #include "ui/round_rect.h"
 #include "ui/effects/animations.h"
 #include "ui/text/text.h"
+#include "ui/widgets/card_group.h"
 #include "styles/style_widgets.h"
 
 #include <cstddef>
@@ -91,6 +92,7 @@ public:
 
 protected:
 	void onStateChanged(State was, StateChangeSource source) override;
+	void resetRipple();
 
 	virtual QImage prepareRippleMask() const;
 	virtual QPoint prepareRippleStartPosition() const;
@@ -369,6 +371,49 @@ private:
 	std::unique_ptr<Ui::ToggleView> _toggle;
 	std::optional<QColor> _textColorOverride;
 	Text::MarkedContext _context;
+
+};
+
+class CardSettingsButton : public SettingsButton {
+public:
+	CardSettingsButton(
+		QWidget *parent,
+		rpl::producer<QString> &&text,
+		const style::SettingsButton &st = st::defaultSettingsButton,
+		CardStyle cardStyle = {});
+	CardSettingsButton(
+		QWidget *parent,
+		rpl::producer<TextWithEntities> &&text,
+		const style::SettingsButton &st = st::defaultSettingsButton,
+		const Text::MarkedContext &context = {},
+		CardStyle cardStyle = {});
+	CardSettingsButton(
+		QWidget *parent,
+		std::nullptr_t,
+		const style::SettingsButton &st = st::defaultSettingsButton,
+		CardStyle cardStyle = {});
+
+	void setCardStyle(CardStyle cardStyle);
+	void setCardSegment(CardSegment segment);
+	[[nodiscard]] CardSegment cardSegment() const {
+		return _cardSegment;
+	}
+	[[nodiscard]] const CardStyle &cardStyle() const {
+		return _cardStyle;
+	}
+	[[nodiscard]] QRect cardRect() const;
+	[[nodiscard]] QPainterPath cardPath() const;
+
+protected:
+	void paintEvent(QPaintEvent *e) override;
+	void resizeEvent(QResizeEvent *e) override;
+
+	QImage prepareRippleMask() const override;
+	QPoint prepareRippleStartPosition() const override;
+
+private:
+	CardStyle _cardStyle;
+	CardSegment _cardSegment = CardSegment::None;
 
 };
 

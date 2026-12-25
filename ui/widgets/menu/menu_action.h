@@ -57,9 +57,12 @@ protected:
 
 	void paintBackground(QPainter &p, bool selected);
 	void paintText(QPainter &p);
+	void updateTextWidth();
+	[[nodiscard]] virtual int additionalRightWidth() const {
+		return 0;
+	}
 
 private:
-	void updateTextWidth();
 	void changeEvent(QEvent *e) override;
 	void paint(QPainter &p);
 

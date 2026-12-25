@@ -7,6 +7,7 @@
 #include "ui/wrap/vertical_blocks.h"
 
 #include "base/invoke_queued.h"
+#include "ui/style/style_core_design.h"
 #include "ui/widgets/labels.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
@@ -98,7 +99,9 @@ int Divider::bottomSkip() const {
 int Divider::resizeGetHeight(int newWidth) {
 	const auto top = topSkip();
 	if (!_label) {
-		return top + st::boxDividerHeight + bottomSkip();
+		return style::IsMaterial()
+			? st::materialCardGroupGap
+			: (top + st::boxDividerHeight + bottomSkip());
 	}
 	const auto &padding = st::defaultBoxDividerLabelPadding;
 	_resizing = true;
@@ -113,6 +116,9 @@ int Divider::resizeGetHeight(int newWidth) {
 }
 
 void Divider::paintEvent(QPaintEvent *e) {
+	if (style::IsMaterial()) {
+		return;
+	}
 	auto p = QPainter(this);
 
 	const auto top = topSkip();

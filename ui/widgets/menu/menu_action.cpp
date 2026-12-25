@@ -184,7 +184,7 @@ void Action::updateTextWidth() {
 		? (_st.itemRightSkip + _st.arrow.width())
 		: (!_shortcut.isEmpty())
 		? (_st.itemRightSkip + _st.itemStyle.font->width(_shortcut))
-		: 0;
+		: additionalRightWidth();
 	const auto goodWidth = padding.left()
 		+ textWidth
 		+ additionalWidth

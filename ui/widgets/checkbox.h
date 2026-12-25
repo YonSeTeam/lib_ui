@@ -153,6 +153,7 @@ public:
 	void setLocked(bool locked);
 
 private:
+	void paintMaterial(QPainter &p, int left, int top, int outerWidth);
 	void paintXV(QPainter &p, int left, int top, int outerWidth, float64 toggled, const QBrush &brush);
 	QSize rippleSize() const;
 
