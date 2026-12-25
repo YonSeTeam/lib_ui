@@ -12,6 +12,8 @@
 #include "ui/text/text_shaper.h"
 
 #include <atomic>
+#include <limits>
+#include <optional>
 
 #include <QtCore/QMap>
 #include <QtCore/QVector>
@@ -50,6 +52,7 @@ namespace {
 constexpr auto kSubSuperMultiplier = 0.75;
 
 QString Custom;
+QString CustomMonospace;
 
 } // namespace
 
@@ -60,6 +63,10 @@ const QString &SystemFontTag() {
 
 void SetCustomFont(const QString &font) {
 	Custom = font;
+}
+
+void SetCustomMonospaceFont(const QString &font) {
+	CustomMonospace = font;
 }
 
 namespace internal {
@@ -145,6 +152,11 @@ bool LoadCustomFont(const QString &filePath) {
 }
 
 [[nodiscard]] QString MonospaceFont() {
+	if (!CustomMonospace.isEmpty()) {
+		return (CustomMonospace == SystemFontTag())
+			? SystemMonospaceFont()
+			: CustomMonospace;
+	}
 	static const auto family = [&]() -> QString {
 		const auto manual = ManualMonospaceFont();
 		const auto system = SystemMonospaceFont();
@@ -320,6 +332,45 @@ struct Metrics {
 	}
 }
 
+#ifdef Q_OS_WIN
+struct SemiboldFace {
+	QString family;
+	int weight = 0;
+};
+
+[[nodiscard]] std::optional<SemiboldFace> FindSemiboldFace(
+		const QString &family,
+		bool italic) {
+	const auto candidates = {
+		family,
+		family + u" Semibold"_q,
+		family + u" SemiBold"_q,
+	};
+	auto best = std::optional<SemiboldFace>();
+	auto bestDiff = std::numeric_limits<int>::max();
+	for (const auto &candidate : candidates) {
+		for (const auto &style : QFontDatabase::styles(candidate)) {
+			if (QFontDatabase::italic(candidate, style) != italic) {
+				continue;
+			}
+			const auto weight = QFontDatabase::weight(candidate, style);
+			if (weight < QFont::Medium || weight >= QFont::Bold) {
+				continue;
+			}
+			const auto diff = std::abs(weight - int(QFont::DemiBold));
+			if (!best || diff < bestDiff) {
+				best = SemiboldFace{
+					.family = candidate,
+					.weight = weight,
+				};
+				bestDiff = diff;
+			}
+		}
+	}
+	return best;
+}
+#endif // Q_OS_WIN
+
 [[nodiscard]] FontResolveResult ResolveFont(
 		const QString &family,
 		FontFlags flags,
@@ -352,19 +403,29 @@ struct Metrics {
 			int(base::SafeRound(metrics.pixelSize * kSubSuperMultiplier)));
 	}
 	if (!monospace) {
-		font.setWeight((flags & FontFlag::Bold)
-			? QFont::DemiBold
-			: QFont::Normal);
-		if (font.bold()) {
-			const auto style = QFontInfo(font).styleName();
-			if (!style.isEmpty() && !style.startsWith(
-					"Semibold",
-					Qt::CaseInsensitive)) {
-				font.setBold(true);
+		const auto italic = (flags & FontFlag::Italic) != 0;
+		const auto bold = (flags & FontFlag::Bold) != 0;
+		font.setItalic(italic);
+		if (bold) {
+#ifdef Q_OS_WIN
+			if (const auto semibold = FindSemiboldFace(font.family(), italic)) {
+				font.setFamily(semibold->family);
+				font.setWeight(QFont::Weight(semibold->weight));
+			} else
+#endif // Q_OS_WIN
+			{
+				font.setWeight(QFont::DemiBold);
+				const auto style = QFontInfo(font).styleName();
+				if (!style.isEmpty() && !style.startsWith(
+						"Semibold",
+						Qt::CaseInsensitive)) {
+					font.setBold(true);
+				}
 			}
+		} else {
+			font.setWeight(QFont::Normal);
 		}
 
-		font.setItalic(flags & FontFlag::Italic);
 		font.setUnderline(flags & FontFlag::Underline);
 		font.setStrikeOut(flags & FontFlag::StrikeOut);
 	}
