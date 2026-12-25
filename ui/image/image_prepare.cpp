@@ -55,15 +55,14 @@ TG_FORCE_INLINE uint64 BlurGetColors(const uchar *p) {
 		+ ((uint64)p[3] << 48);
 }
 
-const QImage &EllipseMaskCached(QSize size) {
+QImage EllipseMaskCached(QSize size) {
 	const auto key = (uint64(uint32(size.width())) << 32)
 		| uint64(uint32(size.height()));
 
 	static auto Masks = base::flat_map<uint64, QImage>();
 	static auto Mutex = QMutex();
 	auto lock = QMutexLocker(&Mutex);
-	const auto i = Masks.find(key);
-	if (i != end(Masks)) {
+	if (const auto i = Masks.find(key); i != end(Masks)) {
 		return i->second;
 	}
 	lock.unlock();
@@ -71,6 +70,9 @@ const QImage &EllipseMaskCached(QSize size) {
 	auto mask = EllipseMask(size, 1.);
 
 	lock.relock();
+	if (Masks.size() >= 64) {
+		Masks.clear();
+	}
 	return Masks.emplace(key, std::move(mask)).first->second;
 }
 

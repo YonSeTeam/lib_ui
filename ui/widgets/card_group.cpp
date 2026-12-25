@@ -264,10 +264,11 @@ void CardGroup::State::refresh() {
 				}),
 			entries.end());
 
+		const auto snapshot = entries;
 		auto visible = std::vector<Entry*>();
-		visible.reserve(entries.size());
-		for (const auto &entry : entries) {
-			if (entry->dead || !entry->row) {
+		visible.reserve(snapshot.size());
+		for (const auto &entry : snapshot) {
+			if (!entry || entry->dead || !entry->row) {
 				continue;
 			}
 			if (isVisible(*entry)) {
@@ -365,8 +366,9 @@ void CardGroup::add(
 		});
 	}
 
-	_state->entries.push_back(std::move(entry));
-	_state->refresh();
+	const auto state = _state;
+	state->entries.push_back(std::move(entry));
+	state->refresh();
 }
 
 void CardGroup::add(
@@ -381,7 +383,8 @@ void CardGroup::add(
 }
 
 void CardGroup::refresh() {
-	_state->refresh();
+	const auto state = _state;
+	state->refresh();
 }
 
 } // namespace Ui

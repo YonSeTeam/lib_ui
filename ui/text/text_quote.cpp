@@ -202,7 +202,7 @@ void FillQuotePaint(
 				cache.bg);
 		}
 		if (skip) {
-			if (cache.bottomCorner.size() != QSize(skip, whalf)) {
+			if (cache.bottomCorner.size() != QSize(skip, hhalf) * ratio) {
 				cache.bottomCorner = QImage(
 					QSize(skip, hhalf) * ratio,
 					QImage::Format_ARGB32_Premultiplied);
@@ -232,6 +232,7 @@ void FillQuotePaint(
 				+ (parts.skippedTop ? int(parts.skippedTop) : hhalf)
 				- st.outlineShift;
 			q.translate(0, -skipped);
+			q.setCompositionMode(QPainter::CompositionMode_Source);
 			q.fillRect(0, skipped, skip, bottom, cache.outline);
 			q.setCompositionMode(QPainter::CompositionMode_DestinationIn);
 			q.drawImage(0, skipped + bottom - hhalf, cache.bottomRounding);
