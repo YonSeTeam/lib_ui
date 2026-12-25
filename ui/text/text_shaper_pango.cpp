@@ -2542,6 +2542,20 @@ QString FontPath(const QString &path) {
 		return QString();
 	}
 	const auto result = directory + '/' + QFileInfo(path).fileName();
+	{
+		auto existing = QFile(result);
+		auto source = QFile(path);
+		if (existing.exists()
+			&& source.exists()
+			&& existing.size() > 0
+			&& existing.size() == source.size()
+			&& existing.open(QIODevice::ReadOnly)
+			&& source.open(QIODevice::ReadOnly)
+			&& existing.readAll() == source.readAll()) {
+			ExtractedFonts.push_back(result);
+			return result;
+		}
+	}
 	QFile existing(result);
 	if (!existing.remove() && existing.exists()) {
 		LOG(("Font Error: could not remove '%1': %2.").arg(

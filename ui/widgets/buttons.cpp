@@ -412,7 +412,24 @@ void RoundButton::setCornerRadii(
 		int bottomLeft,
 		int bottomRight) {
 	_cornerRadii = { { topLeft, topRight, bottomLeft, bottomRight } };
+	_cachedCornerPath = QPainterPath();
 	update();
+}
+
+const QPainterPath &RoundButton::cachedCornerPath(const QRect &rect) const {
+	if (_cachedCornerPath.isEmpty()
+		|| _cachedCornerRect != rect
+		|| _cachedCornerRadii != *_cornerRadii) {
+		_cachedCornerRect = rect;
+		_cachedCornerRadii = *_cornerRadii;
+		_cachedCornerPath = ComplexRoundedRectPath(
+			rect,
+			_cachedCornerRadii[0],
+			_cachedCornerRadii[1],
+			_cachedCornerRadii[2],
+			_cachedCornerRadii[3]);
+	}
+	return _cachedCornerPath;
 }
 
 void RoundButton::resizeToText(const TextWithEntities &text) {
@@ -502,13 +519,7 @@ void RoundButton::paintEvent(QPaintEvent *e) {
 			auto hq = PainterHighQualityEnabler(p);
 			p.setPen(_penOverride ? *_penOverride : Qt::NoPen);
 			p.setBrush(_brushOverride ? *_brushOverride : rect.color()->b);
-			p.drawPath(
-				ComplexRoundedRectPath(
-					fill,
-					(*_cornerRadii)[0],
-					(*_cornerRadii)[1],
-					(*_cornerRadii)[2],
-					(*_cornerRadii)[3]));
+			p.drawPath(cachedCornerPath(fill));
 		} else if (_brushOverride) {
 			PainterHighQualityEnabler hq(p);
 			p.setPen(_penOverride ? *_penOverride : Qt::NoPen);

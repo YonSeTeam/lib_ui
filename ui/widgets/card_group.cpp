@@ -16,28 +16,22 @@
 #include <algorithm>
 
 namespace Ui {
+namespace {
 
-QRect CardSegmentRect(
-		const QRect &bounds,
-		CardSegment segment,
-		const CardStyle &st) {
-	if (segment == CardSegment::None || bounds.isEmpty()) {
-		return bounds;
-	}
-	const auto hasAbove = (segment == CardSegment::Middle)
-		|| (segment == CardSegment::Bottom);
-	const auto hasBelow = (segment == CardSegment::Top)
-		|| (segment == CardSegment::Middle);
-	const auto topGap = hasAbove ? (st.rowGap / 2) : 0;
-	const auto bottomGap = hasBelow ? (st.rowGap - (st.rowGap / 2)) : 0;
-	return bounds.marginsRemoved(QMargins(
-		st.horizontalMargin,
-		topGap,
-		st.horizontalMargin,
-		bottomGap));
-}
+constexpr auto kCardSegmentPathCacheLimit = 32;
 
-QPainterPath CardSegmentPath(
+struct CardSegmentPathKey {
+	QRectF rect;
+	CardSegment segment = CardSegment::None;
+	float64 outerRadius = 0.;
+	float64 innerRadius = 0.;
+
+	friend bool operator==(
+		const CardSegmentPathKey &,
+		const CardSegmentPathKey &) = default;
+};
+
+[[nodiscard]] QPainterPath BuildCardSegmentPath(
 		const QRectF &rect,
 		CardSegment segment,
 		float64 outerRadius,
@@ -102,6 +96,72 @@ QPainterPath CardSegmentPath(
 	return path;
 }
 
+[[nodiscard]] const QPainterPath &CachedCardSegmentPath(
+		const QRectF &rect,
+		CardSegment segment,
+		float64 outerRadius,
+		float64 innerRadius) {
+	static const auto kEmpty = QPainterPath();
+	if (rect.isEmpty()) {
+		return kEmpty;
+	}
+	const auto key = CardSegmentPathKey{
+		.rect = rect,
+		.segment = segment,
+		.outerRadius = outerRadius,
+		.innerRadius = innerRadius,
+	};
+	struct CacheEntry {
+		CardSegmentPathKey key;
+		QPainterPath path;
+	};
+	static auto Cache = std::vector<CacheEntry>();
+	for (auto i = Cache.begin(); i != Cache.end(); ++i) {
+		if (i->key == key) {
+			if (i != Cache.begin()) {
+				std::rotate(Cache.begin(), i, i + 1);
+			}
+			return Cache.front().path;
+		}
+	}
+	auto path = BuildCardSegmentPath(rect, segment, outerRadius, innerRadius);
+	if (Cache.size() >= kCardSegmentPathCacheLimit) {
+		Cache.pop_back();
+	}
+	Cache.insert(Cache.begin(), CacheEntry{ key, std::move(path) });
+	return Cache.front().path;
+}
+
+} // namespace
+
+QRect CardSegmentRect(
+		const QRect &bounds,
+		CardSegment segment,
+		const CardStyle &st) {
+	if (segment == CardSegment::None || bounds.isEmpty()) {
+		return bounds;
+	}
+	const auto hasAbove = (segment == CardSegment::Middle)
+		|| (segment == CardSegment::Bottom);
+	const auto hasBelow = (segment == CardSegment::Top)
+		|| (segment == CardSegment::Middle);
+	const auto topGap = hasAbove ? (st.rowGap / 2) : 0;
+	const auto bottomGap = hasBelow ? (st.rowGap - (st.rowGap / 2)) : 0;
+	return bounds.marginsRemoved(QMargins(
+		st.horizontalMargin,
+		topGap,
+		st.horizontalMargin,
+		bottomGap));
+}
+
+QPainterPath CardSegmentPath(
+		const QRectF &rect,
+		CardSegment segment,
+		float64 outerRadius,
+		float64 innerRadius) {
+	return CachedCardSegmentPath(rect, segment, outerRadius, innerRadius);
+}
+
 QImage CardSegmentRippleMask(
 		QSize size,
 		const QRect &cardRect,
@@ -109,7 +169,7 @@ QImage CardSegmentRippleMask(
 		float64 outerRadius,
 		float64 innerRadius) {
 	return RippleAnimation::MaskByDrawer(size, false, [&](QPainter &p) {
-		p.drawPath(CardSegmentPath(
+		p.drawPath(CachedCardSegmentPath(
 			QRectF(cardRect),
 			segment,
 			outerRadius,
@@ -133,7 +193,7 @@ void PaintCardSegment(
 	auto hq = PainterHighQualityEnabler(p);
 	p.setPen(Qt::NoPen);
 	p.setBrush(bg);
-	p.drawPath(CardSegmentPath(
+	p.drawPath(CachedCardSegmentPath(
 		QRectF(cardRect),
 		segment,
 		st.outerRadius,
@@ -144,6 +204,7 @@ struct CardGroup::State final {
 	struct Owner {
 		QPointer<RpWidget> widget;
 		SlideWrap<RpWidget> *slide = nullptr;
+		bool dead = false;
 	};
 	struct Entry {
 		QPointer<RpWidget> row;
@@ -151,24 +212,28 @@ struct CardGroup::State final {
 		std::vector<Owner> owners;
 		CardSegment segment = CardSegment::None;
 		rpl::lifetime lifetime;
+		bool dead = false;
 	};
 
 	[[nodiscard]] bool isVisible(const Entry &entry) const;
 	void refresh();
 
-	std::vector<std::unique_ptr<Entry>> entries;
+	std::vector<std::shared_ptr<Entry>> entries;
 	bool refreshing = false;
 	bool refreshAgain = false;
 
 };
 
 bool CardGroup::State::isVisible(const Entry &entry) const {
-	if (!entry.row || entry.row->isHidden()) {
+	if (entry.dead || !entry.row || entry.row->isHidden()) {
 		return false;
 	}
 	for (const auto &owner : entry.owners) {
+		if (owner.dead) {
+			return false;
+		}
 		const auto widget = owner.widget.data();
-		if (!widget) {
+		if (!widget || widget->isHidden()) {
 			return false;
 		}
 		if (owner.slide) {
@@ -176,8 +241,6 @@ bool CardGroup::State::isVisible(const Entry &entry) const {
 				&& (!owner.slide->animating() || owner.slide->height() <= 0)) {
 				return false;
 			}
-		} else if (widget->isHidden()) {
-			return false;
 		}
 	}
 	return true;
@@ -196,14 +259,17 @@ void CardGroup::State::refresh() {
 			std::remove_if(
 				entries.begin(),
 				entries.end(),
-				[](const std::unique_ptr<Entry> &entry) {
-					return !entry || !entry->row;
+				[](const std::shared_ptr<Entry> &entry) {
+					return !entry || entry->dead || !entry->row;
 				}),
 			entries.end());
 
 		auto visible = std::vector<Entry*>();
 		visible.reserve(entries.size());
 		for (const auto &entry : entries) {
+			if (entry->dead || !entry->row) {
+				continue;
+			}
 			if (isVisible(*entry)) {
 				visible.push_back(entry.get());
 			} else if (entry->segment != CardSegment::None) {
@@ -222,7 +288,7 @@ void CardGroup::State::refresh() {
 				? CardSegment::Bottom
 				: CardSegment::Middle;
 			auto &entry = *visible[i];
-			if (entry.segment != next) {
+			if (!entry.dead && entry.row && entry.segment != next) {
 				entry.segment = next;
 				entry.apply(next);
 			}
@@ -242,12 +308,13 @@ void CardGroup::add(
 		std::vector<CardVisibilityOwner> owners) {
 	Expects(apply != nullptr);
 
-	auto entry = std::make_unique<State::Entry>();
+	auto entry = std::make_shared<State::Entry>();
 	entry->row = row.get();
 	entry->apply = std::move(apply);
 	entry->owners.reserve(owners.size());
 
 	const auto weak = std::weak_ptr<State>(_state);
+	const auto weakEntry = std::weak_ptr<State::Entry>(entry);
 	const auto trigger = [weak] {
 		if (const auto strong = weak.lock()) {
 			strong->refresh();
@@ -255,9 +322,19 @@ void CardGroup::add(
 	};
 
 	row->shownValue() | rpl::skip(1) | rpl::on_next(trigger, entry->lifetime);
-	row->lifetime().add(trigger);
+	row->lifetime().add([weak, weakEntry] {
+		if (const auto locked = weakEntry.lock()) {
+			locked->dead = true;
+			locked->row = nullptr;
+			locked->lifetime.destroy();
+			if (const auto strong = weak.lock()) {
+				strong->refresh();
+			}
+		}
+	});
 
 	for (const auto &owner : owners) {
+		const auto ownerIndex = entry->owners.size();
 		entry->owners.push_back({
 			.widget = owner.widget.get(),
 			.slide = owner.slide,
@@ -273,7 +350,19 @@ void CardGroup::add(
 			owner.slide->toggledValue(
 			) | rpl::skip(1) | rpl::on_next(trigger, entry->lifetime);
 		}
-		owner.widget->lifetime().add(trigger);
+		owner.widget->lifetime().add([weak, weakEntry, ownerIndex] {
+			if (const auto locked = weakEntry.lock()) {
+				if (ownerIndex < locked->owners.size()) {
+					auto &entryOwner = locked->owners[ownerIndex];
+					entryOwner.dead = true;
+					entryOwner.widget = nullptr;
+					entryOwner.slide = nullptr;
+				}
+				if (const auto strong = weak.lock()) {
+					strong->refresh();
+				}
+			}
+		});
 	}
 
 	_state->entries.push_back(std::move(entry));

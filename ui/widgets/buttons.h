@@ -200,6 +200,8 @@ private:
 	void numbersAnimationCallback();
 	void resizeToText(const TextWithEntities &text);
 	[[nodiscard]] int addedWidth() const;
+	[[nodiscard]] const QPainterPath &cachedCornerPath(
+		const QRect &rect) const;
 
 	rpl::variable<TextWithEntities> _textFull;
 	Ui::Text::String _text;
@@ -221,6 +223,9 @@ private:
 	RoundButtonTextTransform _transform = RoundButtonTextTransform::NoTransform;
 	bool _fullRadius = false;
 	std::optional<std::array<int, 4>> _cornerRadii;
+	mutable QRect _cachedCornerRect;
+	mutable std::array<int, 4> _cachedCornerRadii = {};
+	mutable QPainterPath _cachedCornerPath;
 
 };
 

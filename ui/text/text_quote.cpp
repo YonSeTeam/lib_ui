@@ -24,7 +24,7 @@ void ValidateQuotePaintCache(
 	const auto collapse = st.collapse.empty() ? nullptr : &st.collapse;
 	if (!cache.corners.isNull()
 		&& cache.bgCached == cache.bg
-		&& cache.outlines == cache.outlines
+		&& cache.outlinesCached == cache.outlines
 		&& (!st.header || cache.headerCached == cache.header)
 		&& ((!icon && !expand && !collapse)
 			|| cache.iconCached == cache.icon)) {

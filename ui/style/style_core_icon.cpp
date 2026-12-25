@@ -179,7 +179,9 @@ MonoIcon::MonoIcon(const IconMask *mask, Color color, QMargins padding)
 
 void MonoIcon::reset() const {
 	_pixmap = QPixmap();
+	_colorizedImage = QImage();
 	_size = QSize();
+	_colorizedImageKey = 0;
 }
 
 int MonoIcon::width() const {
@@ -394,12 +396,20 @@ void MonoIcon::ensureColorized() const {
 }
 
 void MonoIcon::ensureColorizedImage(QColor color) const {
-	if (_colorizedImage.isNull()) {
+	const auto colorKey = ColorKey(color);
+	if (!_colorizedImage.isNull()
+		&& _colorizedImage.size() == _maskImage.size()
+		&& colorKey == _colorizedImageKey) {
+		return;
+	}
+	if (_colorizedImage.isNull()
+		|| _colorizedImage.size() != _maskImage.size()) {
 		_colorizedImage = QImage(
 			_maskImage.size(),
 			QImage::Format_ARGB32_Premultiplied);
 	}
 	colorizeImage(_maskImage, color, &_colorizedImage);
+	_colorizedImageKey = colorKey;
 }
 
 void MonoIcon::createCachedPixmap() const {

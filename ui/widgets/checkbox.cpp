@@ -22,6 +22,23 @@ namespace {
 
 constexpr auto kMaterialMarkThreshold = 0.05;
 
+[[nodiscard]] const QPainterPath &MaterialLockShacklePath() {
+	static const auto path = [] {
+		constexpr auto kWidth = 4.2;
+		constexpr auto kRadius = kWidth / 2.;
+		auto result = QPainterPath();
+		result.moveTo(-kRadius, -0.2);
+		result.lineTo(-kRadius, -2.);
+		result.arcTo(
+			QRectF(-kRadius, -2. - kRadius, kWidth, kWidth),
+			180.,
+			-180.);
+		result.lineTo(kRadius, -0.2);
+		return result;
+	}();
+	return path;
+}
+
 } // namespace
 
 AbstractCheckView::AbstractCheckView(int duration, bool checked, Fn<void()> updateCallback)
@@ -187,28 +204,18 @@ void ToggleView::paintMaterial(
 			_st->untoggledBg,
 			_st->toggledFg,
 			toggled);
-		const auto shackleWidth = 4.2 * scale;
-		const auto shackleRadius = shackleWidth / 2.;
-		auto shackle = QPainterPath();
-		shackle.moveTo(center.x() - shackleRadius, center.y() - 0.2 * scale);
-		shackle.lineTo(center.x() - shackleRadius, center.y() - 2. * scale);
-		shackle.arcTo(
-			QRectF(
-				center.x() - shackleRadius,
-				center.y() - 2. * scale - shackleRadius,
-				shackleWidth,
-				shackleWidth),
-			180.,
-			-180.);
-		shackle.lineTo(center.x() + shackleRadius, center.y() - 0.2 * scale);
+		p.save();
+		p.translate(center);
+		p.scale(scale, scale);
 		p.setPen(QPen(
 			color,
-			1.4 * scale,
+			1.4,
 			Qt::SolidLine,
 			Qt::RoundCap,
 			Qt::RoundJoin));
 		p.setBrush(Qt::NoBrush);
-		p.drawPath(shackle);
+		p.drawPath(MaterialLockShacklePath());
+		p.restore();
 
 		p.setPen(Qt::NoPen);
 		p.setBrush(color);
@@ -244,13 +251,14 @@ void ToggleView::paintMaterial(
 			center + QPointF(-radius, radius));
 	}
 	if (toggled > kMaterialMarkThreshold) {
-		auto check = QPainterPath();
-		check.moveTo(center + QPointF(-3.4, 0.) * scale);
-		check.lineTo(center + QPointF(-1., 2.5) * scale);
-		check.lineTo(center + QPointF(3.6, -2.5) * scale);
+		const QPointF pts[3] = {
+			center + QPointF(-3.4, 0.) * scale,
+			center + QPointF(-1., 2.5) * scale,
+			center + QPointF(3.6, -2.5) * scale,
+		};
 		p.setOpacity(was * toggled);
 		p.setPen(markPen(_st->toggledFg->c));
-		p.drawPath(check);
+		p.drawPolyline(pts, 3);
 	}
 	p.setOpacity(was);
 }

@@ -74,9 +74,9 @@ const QImage &EllipseMaskCached(QSize size) {
 	return Masks.emplace(key, std::move(mask)).first->second;
 }
 
-std::array<QImage, 4> PrepareCornersMask(int radius) {
+std::array<QImage, 4> PrepareCornersMask(int radius, int ratio) {
 	auto result = std::array<QImage, 4>();
-	const auto side = radius * style::DevicePixelRatio();
+	const auto side = radius * ratio;
 	auto full = QImage(
 		QSize(side, side) * 3,
 		QImage::Format_ARGB32_Premultiplied);
@@ -94,9 +94,35 @@ std::array<QImage, 4> PrepareCornersMask(int radius) {
 	result[2] = full.copy(0, side * 2, side, side);
 	result[3] = full.copy(side * 2, side * 2, side, side);
 	for (auto &image : result) {
-		image.setDevicePixelRatio(style::DevicePixelRatio());
+		image.setDevicePixelRatio(ratio);
 	}
 	return result;
+}
+
+std::array<QImage, 4> PrepareCornersMask(int radius) {
+	return PrepareCornersMask(radius, style::DevicePixelRatio());
+}
+
+std::array<QImage, 4> CornersMaskCached(int radius) {
+	const auto ratio = style::DevicePixelRatio();
+	const auto key = (uint64(uint32(radius)) << 32)
+		| uint64(uint32(ratio));
+
+	static auto Masks = base::flat_map<uint64, std::array<QImage, 4>>();
+	static auto Mutex = QMutex();
+	auto lock = QMutexLocker(&Mutex);
+	if (const auto i = Masks.find(key); i != end(Masks)) {
+		return i->second;
+	}
+	lock.unlock();
+
+	auto mask = PrepareCornersMask(radius, ratio);
+
+	lock.relock();
+	if (Masks.size() >= 64) {
+		Masks.clear();
+	}
+	return Masks.emplace(key, std::move(mask)).first->second;
 }
 
 template <int kBits> // 4 means 16x16, 3 means 8x8
@@ -336,7 +362,7 @@ std::array<QImage, 4> PrepareCorners(
 }
 
 std::array<QImage, 4> CornersMask(int radius) {
-	return PrepareCornersMask(radius);
+	return CornersMaskCached(radius);
 }
 
 QImage EllipseMask(QSize size, double ratio) {
